@@ -1095,6 +1095,12 @@
     });
 
     saveApiBtn.addEventListener("click", () => {
+      const key = apiKeyInput.value.trim();
+      if (key) {
+        localStorage.setItem(STORAGE_KEY, key);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
       apiDrawer.classList.remove("open");
       fetchNews();
     });
@@ -1150,9 +1156,45 @@
       fetchNews();
     });
 
+    const STORAGE_KEY = "pulsewire_api_key";
+
+    function isLocalOrigin() {
+      return (
+        window.location.protocol === "file:" ||
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1"
+      );
+    }
+
+    function loadLocalConfig() {
+      return new Promise((resolve) => {
+        if (!isLocalOrigin()) {
+          resolve();
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "config.local.js";
+        script.onload = resolve;
+        script.onerror = resolve;
+        document.head.appendChild(script);
+      });
+    }
+
     // Initial load
-    populateStates(countrySelect.value);
-    fetchNews();
+    async function init() {
+      populateStates(countrySelect.value);
+      await loadLocalConfig();
+      const savedKey = localStorage.getItem(STORAGE_KEY) || "";
+      const localKey = window.PULSEWIRE_LOCAL_API_KEY || "";
+      if (savedKey) {
+        apiKeyInput.value = savedKey;
+      } else if (isLocalOrigin() && localKey) {
+        apiKeyInput.value = localKey;
+      }
+      fetchNews();
+    }
+
+    init();
   </script>
 </body>
 </html>

@@ -1,2 +1,4 @@
 .DS_Store
 .vercel
+config.local.js
+.env*.local
