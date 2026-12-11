@@ -33,12 +33,71 @@ A lightweight, single-file news aggregator web app built with vanilla HTML, CSS,
 └── README.md    # Project documentation
 ```
 
-## API Reference
+## How the API Works in This Project
 
-PulseWire queries the NewsData.io Latest News endpoint:
+PulseWire calls the NewsData.io API directly from the browser using `fetch()` inside `fetchNews()` in `index.html`—there is no backend proxy or build step.
 
-```text
-GET https://newsdata.io/api/1/latest
-```
+### End-to-End Request & Response Flow
 
-Query parameters used include `apikey`, `language`, `category`, `country`, `q`, `size`, and `page`.
+1. **User Action Triggers a Fetch**
+   - On initial page load, or whenever you switch scopes, pick a country/state, change Top N/language/category, submit the filter form, or click **Refresh** / **Apply Key**, `fetchNews()` runs.
+   - It validates that an API key is present in `#apiKeyInput` (opening the API Key drawer if missing) and renders shimmer skeleton cards while loading.
+
+2. **Building the Request (`GET https://newsdata.io/api/1/latest`)**
+   - Parameters are assembled with `URLSearchParams`:
+     - `apikey`: Your NewsData.io API key.
+     - `language`: Selected language code (omitted when **All Languages** is chosen).
+     - `category`: Selected category pill (omitted when **All Topics** is chosen).
+     - `country`: Added in **Nation** and **Domestic State** scopes (e.g., `in`, `us`, `gb`).
+     - `q`: Search query combining the quoted domestic state/city (`"Punjab"`) and/or your keyword (`economy`) with ` AND `.
+     - `size`: Requested batch size, capped at `10` per call (`Math.min(10, remaining)`).
+     - `page`: Cursor token (`nextPage`) sent on follow-up requests when fetching more than 10 stories.
+
+   Example request URL for Top 10 Technology stories in India matching `AI`:
+   ```text
+   https://newsdata.io/api/1/latest?apikey=YOUR_API_KEY&language=en&category=technology&country=in&q=AI&size=10
+   ```
+
+3. **Handling the API Response (JSON)**
+   - The browser receives JSON from NewsData.io and checks `response.ok` and `data.status`:
+     - **Error response** (`!response.ok || data.status === "error"`): Extracts `data.results.message` or `data.message` (falling back to the HTTP status) and displays it in the alert banner.
+     - **Success response**: Reads `data.results` (array of articles) and `data.nextPage` (pagination token).
+
+   Example shape of the fields PulseWire reads from each item in `data.results`:
+   ```json
+   {
+     "status": "success",
+     "results": [
+       {
+         "title": "Example Headline",
+         "link": "https://publisher.example.com/article",
+         "description": "Short summary of the story...",
+         "content": "Full article text fallback if description is missing...",
+         "image_url": "https://publisher.example.com/image.jpg",
+         "pubDate": "2026-12-11 18:00:00",
+         "source_name": "Example News",
+         "source_id": "example_news",
+         "category": ["technology", "business"],
+         "country": ["india"]
+       }
+     ],
+     "nextPage": "1733940000123456"
+   }
+   ```
+
+4. **Pagination, Deduplication & Rendering**
+   - If you request more than 10 stories (e.g., `15`, `20`, or custom up to `30`), `fetchNews()` loops up to `Math.ceil(topN / 10) + 1` calls using `data.nextPage` until `topN` unique articles are collected or no more pages exist.
+   - Duplicate stories are filtered out by lowercased `title` via a `Set`.
+   - Each article is HTML-escaped and rendered into a card showing rank (`#1`, `#2`, ...), thumbnail (or a source-name fallback on error/missing image), relative time (`Just now`, `Xm ago`, `Xh ago`, `Xd ago`), up to 2 category tags, country tag, and a link to the publisher.
+
+## API Parameter Summary
+
+| Parameter | Purpose |
+| --- | --- |
+| `apikey` | Authenticates the request with NewsData.io |
+| `language` | Filters articles by language code |
+| `category` | Filters articles by news category |
+| `country` | Filters articles by country code (`nation` / `state` scopes) |
+| `q` | Filters by keyword and/or quoted state/city name |
+| `size` | Number of articles per page (`1–10`) |
+| `page` | Cursor token (`nextPage`) for fetching the next page |
