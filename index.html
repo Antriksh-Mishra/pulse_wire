@@ -565,11 +565,11 @@
       <div>
         <strong>NewsData.io API Key</strong>
         <p style="font-size: 0.82rem; color: var(--text-muted);">
-          Pre-loaded with your key. Update or test a different key anytime.
+          Uses the server environment key on Vercel by default. Enter a custom key below to override it.
         </p>
       </div>
       <div class="api-drawer-inputs">
-        <input type="text" id="apiKeyInput" value="" placeholder="Enter NewsData.io API key" />
+        <input type="text" id="apiKeyInput" value="" placeholder="Enter NewsData.io API key (optional on Vercel)" />
         <button type="button" class="btn-primary" id="saveApiBtn">Apply Key</button>
       </div>
     </section>
@@ -951,7 +951,8 @@
     async function fetchNews() {
       clearError();
       const apiKey = apiKeyInput.value.trim();
-      if (!apiKey) {
+      const useServerProxy = !apiKey && window.location.protocol !== "file:";
+      if (!apiKey && !useServerProxy) {
         showError("Please enter a valid NewsData.io API key.");
         apiDrawer.classList.add("open");
         return;
@@ -995,7 +996,9 @@
 
         while (collected.length < topN && pageCalls < maxCalls) {
           const params = new URLSearchParams();
-          params.set("apikey", apiKey);
+          if (!useServerProxy) {
+            params.set("apikey", apiKey);
+          }
 
           if (language) {
             params.set("language", language);
@@ -1032,8 +1035,18 @@
             params.set("page", nextPage);
           }
 
-          const url = `https://newsdata.io/api/1/latest?${params.toString()}`;
+          const url = useServerProxy
+            ? `/api/news?${params.toString()}`
+            : `https://newsdata.io/api/1/latest?${params.toString()}`;
           const response = await fetch(url);
+          const contentType = response.headers.get("content-type") || "";
+          if (!contentType.includes("application/json")) {
+            if (useServerProxy) {
+              apiDrawer.classList.add("open");
+              throw new Error("Server proxy (/api/news) is unavailable here. Enter a NewsData.io API key above.");
+            }
+            throw new Error(`Unexpected response from API (status ${response.status}).`);
+          }
           const data = await response.json();
 
           if (!response.ok || data.status === "error") {
@@ -1041,6 +1054,9 @@
               (data.results && data.results.message) ||
               data.message ||
               `API request failed with status ${response.status}`;
+            if (useServerProxy && response.status === 500) {
+              apiDrawer.classList.add("open");
+            }
             throw new Error(apiMsg);
           }
 

@@ -25,17 +25,30 @@ A lightweight, single-file news aggregator web app built with vanilla HTML, CSS,
 2. Open `index.html` directly in your browser (or serve it with any static file server).
 3. Click **API Key** in the top-right header, paste your [NewsData.io](https://newsdata.io/) API key, and click **Apply Key**.
 
+## Deploying to Vercel (Recommended)
+
+Static HTML files cannot read server-side Vercel Environment Variables directly. PulseWire includes `api/news.js` (a Vercel Serverless Function) so your API key stays secure on the server and never needs to be committed to GitHub:
+
+1. Import `Antriksh-Mishra/pulse_wire` in Vercel.
+2. Go to **Project Settings → Environment Variables**.
+3. Add a variable named `NEWSDATA_API_KEY` with your NewsData.io API key as the value.
+4. Redeploy the project. When no key is typed in the UI drawer, `index.html` automatically calls `/api/news`, which attaches `process.env.NEWSDATA_API_KEY` server-side.
+
 ## Project Structure
 
 ```text
 .
+├── api/
+│   └── news.js  # Vercel serverless proxy reading process.env.NEWSDATA_API_KEY
 ├── index.html   # Complete UI, styles, and NewsData.io client logic
 └── README.md    # Project documentation
 ```
 
 ## How the API Works in This Project
 
-PulseWire calls the NewsData.io API directly from the browser using `fetch()` inside `fetchNews()` in `index.html`—there is no backend proxy or build step.
+PulseWire supports two ways of reaching the NewsData.io API from `fetchNews()` in `index.html`:
+- **On Vercel (default when `#apiKeyInput` is empty)**: Calls `/api/news`, where `api/news.js` reads `process.env.NEWSDATA_API_KEY` on the server and forwards the query to `https://newsdata.io/api/1/latest`.
+- **Direct mode (local `file://` or custom key entered in UI)**: Calls `https://newsdata.io/api/1/latest` directly with the `apikey` query parameter.
 
 ### End-to-End Request & Response Flow
 
